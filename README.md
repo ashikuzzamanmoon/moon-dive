@@ -109,4 +109,4 @@ Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). If
 MIT. See [LICENSE](LICENSE). Use it, fork it, build on it.
 
 
-Built by [Ashikuzzaman Moon](https://github.com/ashikuzzamanmoon), full-stack developer and ICT teacher from Sirajganj, Bangladesh.
+Built by [Ashikuzzaman Moon](https://github.com/ashikuzzamanmoon), full-stack developer from Bangladesh.
