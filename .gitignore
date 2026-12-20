@@ -1,0 +1,25 @@
+# Secrets and local config (never commit your API keys)
+config.json
+.env
+
+# Logs and screenshots
+logs/
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Build and packaging
+build/
+dist/
+*.egg-info/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

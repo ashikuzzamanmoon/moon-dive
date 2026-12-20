@@ -1,0 +1,14 @@
+{
+  "debug_save_screenshots": false,
+  "dry_run": false,
+  "gemini_api_key": "",
+  "gemini_model": "gemini-3.5-flash-lite",
+  "max_steps": 25,
+  "openrouter_api_key": "",
+  "openrouter_model": "google/gemma-4-31b-it:free",
+  "provider": "gemini",
+  "screenshot_jpeg_quality": 70,
+  "screenshot_max_width": 1280,
+  "send_screenshot": true,
+  "step_delay_seconds": 0.8
+}

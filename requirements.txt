@@ -1,0 +1,15 @@
+# Moon Dive - Windows dependencies
+# Core
+requests>=2.32
+Pillow>=10.0
+mss>=9.0
+pyautogui>=0.9.54
+
+# Windows UI Automation tree (cheap text context, saves API quota)
+uiautomation>=2.0 ; sys_platform == "win32"
+
+# Global hotkey Ctrl+Shift+Space + Esc stop (optional but recommended)
+keyboard>=0.13.5
+
+# System tray icon (optional; app works without it)
+pystray>=0.19
