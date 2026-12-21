@@ -28,6 +28,8 @@ DEFAULTS = {
     "dry_run": False,
     "debug_save_screenshots": False,
     "step_delay_seconds": 0.8,
+    # Voice commands: "auto" (Bangla first, then English), "bn-BD", "en-US"
+    "voice_language": "auto",
 }
 
 

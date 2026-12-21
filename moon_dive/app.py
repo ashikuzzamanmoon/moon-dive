@@ -1,8 +1,8 @@
 """Moon Dive GUI (tkinter). Windows-ready; imports guarded for other OSes.
 
-Phase 2 hook: voice input. `start_voice_input()` is a stub where a
-speech-to-text engine (e.g. faster-whisper or Vosk, Bangla+English)
-will fill the command box and optionally auto-run.
+Voice input: mic button or Ctrl+Shift+V records one Bangla/English
+command, transcribes it (see voice.py), and fills the task box.
+It never auto-runs; the user checks the text and presses Run.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from tkinter import messagebox, ttk
 
 from .agent import Agent
 from .config import has_any_key, load_config, save_config
+from .voice import VoiceError, list_microphones, listen_once
 
 
 class MoonDiveApp:
@@ -26,6 +27,7 @@ class MoonDiveApp:
         self._approval_event = threading.Event()
         self._approval_result = False
         self._visibility_event = threading.Event()
+        self._listening = False
 
         root.title("Moon Dive - your PC agent")
         root.geometry("680x560")
@@ -36,12 +38,15 @@ class MoonDiveApp:
         self._start_tray()
         self.root.after(100, self._poll_queue)
         self.root.bind("<Escape>", lambda _e: self.stop_agent())
+        self.root.bind("<Control-Shift-V>", lambda _e: self.start_voice_input())
+        self.root.bind("<Control-Shift-v>", lambda _e: self.start_voice_input())
 
         if not has_any_key(self.cfg):
             self.log("Welcome! Add a free Gemini API key in Settings to begin.")
             self.open_settings(first_run=True)
         else:
-            self.log("Ready. Type a task and press Run. Ctrl+Shift+Space focuses here.")
+            self.log("Ready. Type a task, or press Voice / Ctrl+Shift+V and speak " 
+                     "(Bangla or English). Ctrl+Shift+Space focuses here.")
 
     # ---------- UI construction ----------
     def _build_widgets(self) -> None:
@@ -64,7 +69,9 @@ class MoonDiveApp:
         self.stop_btn = ttk.Button(btns, text="■ STOP (Esc)", command=self.stop_agent,
                                    state="disabled")
         self.stop_btn.pack(side="left", padx=(0, 12))
-        ttk.Button(btns, text="🎙 Voice (phase 2)", command=self.start_voice_input).pack(side="left")
+        self.voice_btn = ttk.Button(btns, text="🎙 Voice (Ctrl+Shift+V)",
+                                    command=self.start_voice_input)
+        self.voice_btn.pack(side="left")
 
         self.dry_var = tk.BooleanVar(value=bool(self.cfg.get("dry_run")))
         ttk.Checkbutton(btns, text="Dry run (plan only, no clicks)",
@@ -86,6 +93,8 @@ class MoonDiveApp:
             import keyboard
 
             keyboard.add_hotkey("ctrl+shift+space", self._focus_command)
+            keyboard.add_hotkey("ctrl+shift+v",
+                                lambda: self.ui_queue.put(("voice", None)))
             keyboard.add_hotkey("esc", self.stop_agent)
         except Exception:
             self.log("Global hotkey unavailable (keyboard module). "
@@ -152,6 +161,35 @@ class MoonDiveApp:
                     )
                     self._approval_result = bool(answer)
                     self._approval_event.set()
+                elif kind == "voice":
+                    self.root.deiconify()
+                    self.root.lift()
+                    self.start_voice_input()
+                elif kind == "voice_state":
+                    labels = {
+                        "listening": "🎙 Listening... speak now (Bangla or English)",
+                        "transcribing": "🎙 Understanding your words...",
+                    }
+                    self.status.configure(text=labels.get(payload, payload))
+                    self.voice_btn.configure(text="🎙 Listening...",
+                                             state="disabled")
+                elif kind == "voice_text":
+                    self._listening = False
+                    self.voice_btn.configure(text="🎙 Voice (Ctrl+Shift+V)",
+                                             state="normal")
+                    self.command.delete("1.0", "end")
+                    self.command.insert("1.0", payload)
+                    self.command.focus_set()
+                    self.log(f"Heard: {payload}")
+                    self.status.configure(
+                        text="Check the task text, edit if needed, then press Run.")
+                elif kind == "voice_error":
+                    self._listening = False
+                    self.voice_btn.configure(text="🎙 Voice (Ctrl+Shift+V)",
+                                             state="normal")
+                    self.status.configure(text="Voice failed. Type the task instead.")
+                    self.log(f"Voice: {payload}")
+                    messagebox.showinfo("Moon Dive voice", payload)
                 elif kind == "finish":
                     status, message = payload
                     self.status.configure(text=f"{status}: {message}")
@@ -220,13 +258,35 @@ class MoonDiveApp:
             self.ui_queue.put(("log", "STOP pressed."))
 
     def start_voice_input(self) -> None:
-        # Phase 2 hook: plug speech-to-text here (Bangla + English).
-        messagebox.showinfo(
-            "Moon Dive",
-            "Voice input আসছে phase 2-তে।\n"
-            "For now, type your task. The hook is ready in app.py: "
-            "start_voice_input().",
-        )
+        """Record one spoken command and fill the task box.
+
+        Never auto-runs: the user reads the transcribed text and
+        presses Run. All existing safety (approval, Esc, dry run)
+        applies exactly as for a typed task.
+        """
+        if self._listening:
+            return
+        if self.worker is not None and self.worker.is_alive():
+            self.log("Agent is running. Press Esc/STOP before voice input.")
+            return
+        self._listening = True
+        self.voice_btn.configure(text="🎙 Listening...", state="disabled")
+        self.status.configure(text="🎙 Getting ready...")
+
+        def work():
+            try:
+                text = listen_once(
+                    self.cfg.get("voice_language", "auto"),
+                    on_state=lambda s: self.ui_queue.put(("voice_state", s)),
+                    on_log=lambda m: self.ui_queue.put(("log", m)),
+                )
+                self.ui_queue.put(("voice_text", text))
+            except VoiceError as exc:
+                self.ui_queue.put(("voice_error", str(exc)))
+            except Exception as exc:  # never crash the GUI on voice
+                self.ui_queue.put(("voice_error", f"Voice failed: {exc}"))
+
+        threading.Thread(target=work, daemon=True).start()
 
     # ---------- Settings ----------
     def open_settings(self, first_run: bool = False) -> None:
@@ -271,6 +331,31 @@ class MoonDiveApp:
                   "openrouter_model")
         add_field("Max steps per task:", "max_steps")
 
+        ttk.Label(frame, text="Voice language:").pack(anchor="w", pady=(8, 2))
+        voice_var = tk.StringVar(value=self.cfg.get("voice_language", "auto"))
+        ttk.Combobox(frame, textvariable=voice_var,
+                     values=["auto", "bn-BD", "en-US"],
+                     state="readonly").pack(fill="x")
+        ttk.Label(frame, text="auto = Bangla first, then English",
+                  font=("Segoe UI", 8)).pack(anchor="w")
+
+        def show_microphones():
+            lines = list_microphones()
+            for line in lines:
+                self.log(f"Microphone: {line}")
+            messagebox.showinfo(
+                "Moon Dive microphones",
+                "Input devices Moon Dive can see, in the order it "
+                "tries them:\n\n" + "\n".join(lines)
+                + "\n\nVoice tries real microphones (Realtek/headset) "
+                "before virtual ones like Camo, amplifies quiet "
+                "recordings before transcribing, and logs the device, "
+                "audio level and gain for every attempt.",
+                parent=win)
+
+        ttk.Button(frame, text="🎙 List microphones (mic test)",
+                   command=show_microphones).pack(anchor="w", pady=(8, 2))
+
         shot_var = tk.BooleanVar(value=bool(self.cfg.get("send_screenshot", True)))
         ttk.Checkbutton(
             frame,
@@ -294,6 +379,7 @@ class MoonDiveApp:
                     except ValueError:
                         value = 25
                 self.cfg[key] = value
+            self.cfg["voice_language"] = voice_var.get()
             self.cfg["send_screenshot"] = bool(shot_var.get())
             self.cfg["debug_save_screenshots"] = bool(debug_var.get())
             save_config(self.cfg)

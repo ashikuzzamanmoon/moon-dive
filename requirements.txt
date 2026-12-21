@@ -13,3 +13,7 @@ keyboard>=0.13.5
 
 # System tray icon (optional; app works without it)
 pystray>=0.19
+
+# Voice commands (Bangla + English, free Google Web Speech, needs internet)
+SpeechRecognition>=3.10
+PyAudio>=0.2.14 ; sys_platform == "win32"
